@@ -1,0 +1,100 @@
+/**
+ * Apps Script 函數：建立試算表表頭
+ * 檢查「報名資料」分頁是否存在表頭，若無則寫入
+ */
+function setupSheetHeaders() {
+  const SPREADSHEET_ID = '1pv3B-21z5dJsEb_8KHugXPHynCbIbLXMh1J1dkeTWq0'; // 請替換成您的 Google Sheets ID
+  const SHEET_NAME = '報名資料';
+
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(SHEET_NAME);
+
+    if (!sheet) {
+      Logger.log(`錯誤: 找不到名為「${SHEET_NAME}」的分頁。請確認分頁名稱正確。`);
+      return { status: 'error', message: '找不到指定的 Google Sheet 分頁。' };
+    }
+
+    // 定義表單欄位的表頭
+    const headers = [
+      '報名時間',          // 寫入 Apps Script 接收資料的時間
+      '姓名',              // name
+      '電子郵件 (Email)',  // email
+      '職稱',              // title
+      '是否需要茶水點心？',  // refreshments
+      '會前提問'           // pre_question
+    ];
+
+    // 檢查第一列是否為空白
+    const range = sheet.getRange(1, 1, 1, headers.length);
+    const firstRowValues = range.getValues()[0];
+    
+    // 如果第一個儲存格是空的，或表頭不一致，則寫入表頭
+    if (!firstRowValues[0] || !firstRowValues.every((val, index) => val === headers[index])) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+      Logger.log('已成功寫入表頭。');
+    }
+    
+    return { status: 'success' };
+  } catch (e) {
+    Logger.log(`設置表頭時發生錯誤: ${e.toString()}`);
+    return { status: 'error', message: `設置表頭時發生錯誤: ${e.message}` };
+  }
+}
+
+/**
+ * Apps Script 函數：接收 POST 請求並寫入資料
+ * 這是 Web App 的主要執行函式。
+ * @param {Object} e - 包含表單資料的事件物件。
+ * @returns {HtmlOutput} - 回傳給網頁的結果訊息。
+ */
+function doPost(e) {
+  const SPREADSHEET_ID = '1pv3B-21z5dJsEb_8KHugXPHynCbIbLXMh1J1dkeTWq0'; // 請替換成您的 Google Sheets ID
+  const SHEET_NAME = '報名資料';
+  
+  // 設置表頭
+  const setupResult = setupSheetHeaders();
+  if (setupResult.status === 'error') {
+    return ContentService
+      .createTextOutput(JSON.stringify({ result: 'error', message: setupResult.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(SHEET_NAME);
+
+    if (!sheet) {
+      throw new Error(`找不到名為「${SHEET_NAME}」的分頁。`);
+    }
+
+    // 1. 取得 POST 請求中的表單資料
+    const data = e.parameter;
+    
+    // 2. 將資料按照表頭順序排列
+    const rowData = [
+      new Date(), // 報名時間 (Apps Script 伺服器時間)
+      data.name,
+      data.email,
+      data.title,
+      data.refreshments,
+      data.pre_question
+    ];
+
+    // 3. 寫入新的一行資料到分頁
+    sheet.appendRow(rowData);
+
+    // 4. 成功回傳 JSON 格式
+    return ContentService
+      .createTextOutput(JSON.stringify({ result: 'success', message: '報名成功！資料已寫入 Google Sheets。' }))
+      .setMimeType(ContentService.MimeType.JSON);
+
+  } catch (error) {
+    Logger.log(`寫入資料失敗: ${error.toString()}`);
+    
+    // 失敗回傳 JSON 格式
+    return ContentService
+      .createTextOutput(JSON.stringify({ result: 'error', message: `報名失敗: ${error.message}` }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
